@@ -1,0 +1,111 @@
+"""Бот: deep-link источники + воронка сообщений №1–№3, обработка оплаты."""
+from __future__ import annotations
+
+import logging
+
+from aiogram import Bot, Dispatcher, F
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.filters import CommandObject, CommandStart
+from aiogram.types import CallbackQuery, Message
+
+from app import keyboards, texts
+from app.access import grant_access
+from app.config import settings
+from app.payments import create_payment
+from app.repo import (
+    create_payment_row,
+    attach_yookassa_id,
+    get_or_create_user,
+    mark_payment_screen_shown,
+)
+from app.scheduler import schedule_payment_reminders
+
+log = logging.getLogger(__name__)
+
+dp = Dispatcher()
+
+# Разрешённые метки источников из ТЗ.
+KNOWN_SOURCES = {"source_vk", "source_tg", "source_inst", "source_tiktok", "source_dzen"}
+
+
+def _parse_source(command: CommandObject) -> str:
+    arg = (command.args or "").strip()
+    return arg if arg in KNOWN_SOURCES else "direct"
+
+
+@dp.message(CommandStart())
+async def on_start(message: Message, command: CommandObject) -> None:
+    source = _parse_source(command)
+    # source фиксируется при первом /start (repo не перетирает существующий).
+    await get_or_create_user(message.from_user.id, source=source)
+    log.info("start: user=%s source=%s", message.from_user.id, source)
+    # Сообщение №1 — Приветствие.
+    await message.answer(texts.MSG_1_WELCOME, reply_markup=keyboards.kb_start())
+
+
+@dp.callback_query(F.data == "start_funnel")
+async def on_start_funnel(callback: CallbackQuery) -> None:
+    # Сообщение №2 — Презентация продукта.
+    await callback.message.answer(
+        texts.MSG_2_PRESENTATION, reply_markup=keyboards.kb_take_7()
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "show_paywall")
+async def on_show_paywall(callback: CallbackQuery) -> None:
+    # Сообщение №3 — Экран перед оплатой. Отсюда стартуют напоминания.
+    await mark_payment_screen_shown(callback.from_user.id)
+    schedule_payment_reminders(callback.from_user.id)
+    await callback.message.answer(texts.MSG_3_PAYWALL, reply_markup=keyboards.kb_pay())
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "pay")
+async def on_pay(callback: CallbackQuery) -> None:
+    user_id = callback.from_user.id
+    row_id = await create_payment_row(user_id, settings.price_rub)
+
+    # --- Заглушка оплаты (тест Mini App без реальной ЮKassa) ---
+    if settings.payments_are_stubbed:
+        stub_id = f"stub_{row_id}"
+        await attach_yookassa_id(row_id, stub_id, "succeeded")
+        # Тот же путь, что и после реального вебхука: paid=true, отмена
+        # напоминаний, Сообщение №6 с кнопкой открытия Mini App.
+        await grant_access(user_id, stub_id)
+        await callback.answer("Тестовая оплата прошла ✅")
+        log.info("STUB payment succeeded for user=%s", user_id)
+        return
+
+    return_url = settings.webapp_url  # после оплаты вернём в Mini App
+    try:
+        result = create_payment(
+            telegram_id=user_id,
+            internal_payment_id=row_id,
+            return_url=return_url,
+        )
+    except Exception:  # noqa: BLE001
+        log.exception("Ошибка создания платежа ЮKassa для user=%s", user_id)
+        await callback.answer(
+            "Не удалось создать платёж. Попробуйте ещё раз позже.", show_alert=True
+        )
+        return
+
+    await attach_yookassa_id(row_id, result["id"], result["status"])
+    await callback.message.answer(
+        "Нажмите кнопку ниже, чтобы перейти к оплате 👇",
+        reply_markup=keyboards.kb_pay_link(result["confirmation_url"]),
+    )
+    await callback.answer()
+
+
+def build_bot() -> Bot:
+    return Bot(
+        token=settings.bot_token,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+
+
+def build_dispatcher() -> Dispatcher:
+    return dp

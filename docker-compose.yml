@@ -1,0 +1,30 @@
+services:
+  app:
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    expose:
+      - "8080"
+    volumes:
+      - ./data:/app/data       # SQLite-БД сохраняется между перезапусками
+      - ./audio:/app/audio      # аудиофайлы практик (day_1..day_7.mp3)
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Домен для авто-HTTPS. Берётся из .env (DOMAIN=bot.example.com).
+      - DOMAIN=${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data         # сертификаты Let's Encrypt
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
+  caddy_config:

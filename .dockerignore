@@ -1,0 +1,13 @@
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.pyc
+data
+.env
+.env.example
+README.md
+DEPLOY.md
+audio/*.mp3
+.DS_Store

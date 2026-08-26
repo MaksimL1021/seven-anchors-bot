@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>7 телесных якорей</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="app">
+    <!-- Первый экран -->
+    <header class="hero">
+      <h1 class="hero__title">7 ТЕЛЕСНЫХ ЯКОРЕЙ</h1>
+      <p class="hero__subtitle" id="hero-subtitle">
+        7 коротких практик, чтобы остановиться, услышать себя и вернуть внимание в настоящий момент.
+      </p>
+      <p class="hero__author">Ирина&nbsp;|&nbsp;психолог</p>
+    </header>
+
+    <!-- Как пользоваться практиками -->
+    <section class="card card--info">
+      <h2 class="card__heading">Как пользоваться практиками</h2>
+      <p id="how-to-use" class="muted">Загрузка…</p>
+    </section>
+
+    <!-- Карточки дней -->
+    <section id="days"></section>
+
+    <!-- Финальный экран (показывается после 7-го дня) -->
+    <section id="final" class="card card--final hidden">
+      <h2 class="card__heading">Вы прошли весь путь 🤍</h2>
+      <p id="final-text" class="muted"></p>
+      <a id="demo-btn" class="btn btn--primary" href="#" target="_blank" rel="noopener">
+        Записаться на бесплатную демо-сессию
+      </a>
+    </section>
+
+    <div id="error" class="notice hidden"></div>
+  </main>
+
+  <!-- Шаблон карточки дня -->
+  <template id="day-template">
+    <article class="card day">
+      <div class="day__head">
+        <span class="day__badge"></span>
+        <h3 class="day__title"></h3>
+        <span class="day__lock" hidden>🔒</span>
+      </div>
+      <div class="day__body">
+        <p class="day__intro"></p>
+
+        <div class="day__section day__howto">
+          <h4>Как делать</h4>
+          <p class="day__howto-text"></p>
+        </div>
+
+        <button class="btn btn--play" hidden>▶️ Включить практику</button>
+        <audio class="day__audio" preload="none" controls hidden></audio>
+
+        <!-- День 5: доп. текст + кнопка «Поговорить» -->
+        <div class="day__talk" hidden>
+          <p class="day__talk-text muted"></p>
+          <a class="btn btn--secondary day__talk-btn" href="#" target="_blank" rel="noopener">Поговорить</a>
+        </div>
+
+        <div class="day__section day__task">
+          <h4>Задание на сегодня</h4>
+          <p class="day__task-text"></p>
+        </div>
+
+        <p class="day__outro"></p>
+      </div>
+
+      <!-- Закрытая карточка -->
+      <div class="day__locked" hidden>
+        <p class="day__locked-text">Откроется через <span class="day__timer">…</span></p>
+      </div>
+    </article>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
