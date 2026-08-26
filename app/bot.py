@@ -38,8 +38,15 @@ def _parse_source(command: CommandObject) -> str:
 async def on_start(message: Message, command: CommandObject) -> None:
     source = _parse_source(command)
     # source фиксируется при первом /start (repo не перетирает существующий).
-    await get_or_create_user(message.from_user.id, source=source)
-    log.info("start: user=%s source=%s", message.from_user.id, source)
+    user = await get_or_create_user(message.from_user.id, source=source)
+    log.info("start: user=%s source=%s paid=%s", message.from_user.id, source, user.paid)
+
+    # Уже оплатившим — сразу вход в практики (а не воронка заново). Так человек
+    # может вернуться в Mini App в любой момент, даже если закрыл старый чат.
+    if user.paid:
+        await message.answer(texts.MSG_6_PAID, reply_markup=keyboards.kb_open_practices())
+        return
+
     # Сообщение №1 — Приветствие.
     await message.answer(texts.MSG_1_WELCOME, reply_markup=keyboards.kb_start())
 
