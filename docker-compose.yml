@@ -1,4 +1,14 @@
 services:
+  # Локальный прокси через РФ-выход (VLESS+Reality). Нужен, т.к. сервер вне РФ,
+  # а ЮKassa не пускает зарубежные IP. Бот ходит в ЮKassa через socks5h://xray:10808.
+  xray:
+    image: teddysun/xray:latest
+    restart: unless-stopped
+    expose:
+      - "10808"
+    volumes:
+      - ./xray/config.json:/etc/xray/config.json:ro
+
   app:
     build: .
     env_file: .env
@@ -8,6 +18,8 @@ services:
     volumes:
       - ./data:/app/data       # SQLite-БД сохраняется между перезапусками
       - ./audio:/app/audio      # аудиофайлы практик (day_1..day_7.mp3)
+    depends_on:
+      - xray
 
   caddy:
     image: caddy:2-alpine

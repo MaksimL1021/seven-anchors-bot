@@ -10,8 +10,27 @@ from __future__ import annotations
 import uuid
 
 from yookassa import Configuration, Payment as YkPayment
+from yookassa.client import ApiClient
 
 from app.config import settings
+
+
+def _enable_proxy(proxy_url: str) -> None:
+    """Заворачивает ТОЛЬКО запросы SDK ЮKassa через указанный прокси.
+
+    SDK на каждый запрос создаёт свою requests.Session в ApiClient.get_session.
+    Патчим её, добавляя proxies, — Telegram (aiohttp) это не затрагивает.
+    HTTPS идёт туннелем (CONNECT), поэтому прокси не видит ключ и данные платежа.
+    """
+    proxies = {"http": proxy_url, "https": proxy_url}
+    original_get_session = ApiClient.get_session
+
+    def get_session_with_proxy(self):  # noqa: ANN001
+        session = original_get_session(self)
+        session.proxies.update(proxies)
+        return session
+
+    ApiClient.get_session = get_session_with_proxy
 
 
 def configure() -> None:
@@ -20,6 +39,8 @@ def configure() -> None:
         Configuration.configure(
             settings.yookassa_shop_id, settings.yookassa_secret_key
         )
+    if settings.yookassa_proxy_url:
+        _enable_proxy(settings.yookassa_proxy_url)
 
 
 def _receipt(customer_email: str) -> dict:

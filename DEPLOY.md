@@ -53,6 +53,21 @@ Caddy сам получит HTTPS-сертификат для `DOMAIN` (нужн
 В личном кабинете ЮKassa указать URL уведомлений:
 `https://<DOMAIN>/yookassa/webhook` (событие `payment.succeeded`).
 
+## 6.1. ЮKassa с сервера вне РФ (прокси)
+ЮKassa API (`api.yookassa.ru`) не принимает соединения с зарубежных IP —
+TLS-хендшейк молча дропается, платёж «висит». Если сервер не в РФ, нужно
+завернуть **только** трафик ЮKassa через российский прокси.
+
+1. Взять российский прокси (HTTP/SOCKS5), доступный с любого IP:
+   `YOOKASSA_PROXY_URL=http://user:pass@ip:port` или `socks5://user:pass@ip:port`.
+   Прописать в `.env` и `docker compose up -d app`. Больше ничего не нужно —
+   через прокси идёт только SDK ЮKassa (Telegram/aiohttp не затрагивается).
+2. Либо поднять свой прокси через VLESS/Reality (сервис `xray` в compose):
+   скопировать `xray/config.example.json` → `xray/config.json`, вписать данные
+   RU-сервера, задать `YOOKASSA_PROXY_URL=socks5h://xray:10808`.
+   ⚠️ Анти-цензурные VPN (Happ/аналоги) часто блокируют датацентровые IP —
+   их входной узел может быть недоступен с сервера; нужен именно прокси-провайдер.
+
 ## 7. Обновление кода
 ```bash
 git pull

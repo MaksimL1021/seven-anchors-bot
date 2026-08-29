@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     yookassa_receipt_fallback_email: str = Field(
         default="receipts@example.com", alias="YOOKASSA_RECEIPT_FALLBACK_EMAIL"
     )
+    # Прокси ТОЛЬКО для трафика к api.yookassa.ru (напр. когда сервер вне РФ,
+    # а ЮKassa не пускает зарубежные IP). Формат: http://user:pass@host:port
+    # или socks5://user:pass@host:port. Пусто — идём напрямую.
+    yookassa_proxy_url: str = Field(default="", alias="YOOKASSA_PROXY_URL")
 
     # Бизнес-параметры
     price_rub: int = Field(default=600, alias="PRICE_RUB")

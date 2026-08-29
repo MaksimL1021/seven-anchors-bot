@@ -1,0 +1,52 @@
+{
+  "_comment": "Пример конфига xray для проксирования ТОЛЬКО трафика ЮKassa через РФ-выход. Скопируйте в xray/config.json и подставьте реальные данные VLESS/Reality (address/port/id/publicKey/serverName). Реальный config.json в .gitignore.",
+  "log": { "loglevel": "warning" },
+  "dns": { "servers": ["8.8.8.8", "8.8.4.4"] },
+  "inbounds": [
+    {
+      "listen": "0.0.0.0",
+      "port": 10808,
+      "protocol": "socks",
+      "settings": { "auth": "noauth", "udp": true },
+      "sniffing": { "enabled": true, "destOverride": ["http", "tls", "quic"] },
+      "tag": "socks"
+    }
+  ],
+  "outbounds": [
+    {
+      "protocol": "vless",
+      "settings": {
+        "vnext": [
+          {
+            "address": "RU_SERVER_HOST",
+            "port": 443,
+            "users": [
+              {
+                "encryption": "none",
+                "flow": "xtls-rprx-vision",
+                "id": "YOUR_VLESS_UUID"
+              }
+            ]
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+          "fingerprint": "firefox",
+          "publicKey": "YOUR_REALITY_PUBLIC_KEY",
+          "serverName": "example.com"
+        }
+      },
+      "tag": "proxy"
+    },
+    { "protocol": "freedom", "tag": "direct" },
+    { "protocol": "blackhole", "tag": "block" }
+  ],
+  "routing": {
+    "rules": [
+      { "type": "field", "protocol": ["bittorrent"], "outboundTag": "block" }
+    ]
+  }
+}

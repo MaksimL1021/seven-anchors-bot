@@ -7,3 +7,4 @@ data/
 venv/
 .DS_Store
 audio/*.mp3
+xray/config.json
