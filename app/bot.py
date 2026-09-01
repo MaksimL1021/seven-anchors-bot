@@ -5,6 +5,7 @@ import logging
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
 from aiogram.filters import CommandObject, CommandStart
 from aiogram.types import CallbackQuery, Message
@@ -108,8 +109,12 @@ async def on_pay(callback: CallbackQuery) -> None:
 
 
 def build_bot() -> Bot:
+    # Если задан TELEGRAM_PROXY_URL — весь трафик к api.telegram.org идёт через
+    # прокси (нужно, когда провайдер сервера блокирует подсети Telegram).
+    session = AiohttpSession(proxy=settings.telegram_proxy_url) if settings.telegram_proxy_url else None
     return Bot(
         token=settings.bot_token,
+        session=session,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
 

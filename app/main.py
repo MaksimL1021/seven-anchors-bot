@@ -44,12 +44,33 @@ async def main() -> None:
     log.info("Starting bot polling + HTTP server on %s:%s", settings.host, settings.port)
     try:
         await asyncio.gather(
-            dp.start_polling(bot),
+            _run_polling_forever(dp, bot),
             server.serve(),
         )
     finally:
         scheduler.shutdown(wait=False)
         await bot.session.close()
+
+
+async def _run_polling_forever(dp, bot) -> None:
+    """Устойчивый long-polling.
+
+    Сетевые сбои Telegram (обрыв соединения, таймаут, временный блок egress)
+    НЕ должны ронять весь процесс — иначе вместе с ботом ложится и HTTP-сервер
+    с вебхуком ЮKassa. Поэтому ловим исключения и перезапускаем polling с
+    нарастающей паузой (backoff), а не выходим из main().
+    """
+    backoff = 1
+    while True:
+        try:
+            await dp.start_polling(bot, handle_signals=False)
+            return  # штатное завершение (напр. по остановке dispatcher)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            log.exception("Polling упал, перезапуск через %s с", backoff)
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 60)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     # Telegram
     bot_token: str = Field(default="", alias="BOT_TOKEN")
     bot_username: str = Field(default="", alias="BOT_USERNAME")
+    # Прокси ТОЛЬКО для трафика к api.telegram.org (напр. когда сервер в РФ,
+    # а провайдер блокирует подсети Telegram 149.154.0.0/16, 91.108.0.0/16).
+    # Формат: socks5://user:pass@host:port или http://user:pass@host:port.
+    # Пусто — идём напрямую.
+    telegram_proxy_url: str = Field(default="", alias="TELEGRAM_PROXY_URL")
 
     # Публичные адреса
     public_base_url: str = Field(default="https://example.com", alias="PUBLIC_BASE_URL")
