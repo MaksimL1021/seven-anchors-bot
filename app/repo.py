@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.db import session_scope
 from app.models import Payment, ReminderState, User
@@ -11,15 +12,23 @@ from app.unlock import next_unlock_at
 
 
 async def get_or_create_user(telegram_id: int, source: str = "direct") -> User:
-    async with session_scope() as s:
-        user = await s.get(User, telegram_id)
-        if user is None:
-            user = User(telegram_id=telegram_id, source=source)
-            s.add(user)
-            s.add(ReminderState(user_id=telegram_id))
-            await s.flush()
-        # source фиксируем только при ПЕРВОМ /start (не перетираем на повторных).
-        return user
+    # Устойчиво к гонке: два параллельных /start от нового пользователя
+    # (напр. пересланный после рестарта бэклог апдейтов) оба видят user=None и
+    # пытаются вставить одну строку → UNIQUE violation. Ловим и перечитываем.
+    try:
+        async with session_scope() as s:
+            user = await s.get(User, telegram_id)
+            if user is None:
+                user = User(telegram_id=telegram_id, source=source)
+                s.add(user)
+                s.add(ReminderState(user_id=telegram_id))
+                await s.flush()
+            # source фиксируем только при ПЕРВОМ /start (не перетираем на повторных).
+            return user
+    except IntegrityError:
+        # Строку успел создать конкурентный обработчик — просто читаем её.
+        async with session_scope() as s:
+            return await s.get(User, telegram_id)
 
 
 async def get_user(telegram_id: int) -> User | None:
