@@ -15,6 +15,7 @@ from app import keyboards, texts
 from app.access import grant_access
 from app.config import settings
 from app.payments import create_payment
+from app.payment_poller import start_payment_poll
 from app.repo import (
     create_payment_row,
     attach_yookassa_id,
@@ -107,6 +108,9 @@ async def on_pay(callback: CallbackQuery) -> None:
         return
 
     await attach_yookassa_id(row_id, result["id"], result["status"])
+    # Подстраховка на случай, если вебхук не настроен/не дойдёт: фоновый опрос
+    # статуса платежа сам выдаст доступ, когда оплата пройдёт.
+    start_payment_poll(result["id"], user_id)
     await callback.message.answer(
         "Нажмите кнопку ниже, чтобы перейти к оплате 👇",
         reply_markup=keyboards.kb_pay_link(result["confirmation_url"]),

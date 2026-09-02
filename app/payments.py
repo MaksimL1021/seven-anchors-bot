@@ -97,3 +97,14 @@ def create_payment(
         "status": payment.status,
         "confirmation_url": payment.confirmation.confirmation_url,
     }
+
+
+def get_payment_status(yk_id: str) -> str:
+    """Возвращает актуальный статус платежа из ЮKassa.
+
+    Синхронный вызов SDK (requests) — вызывать через asyncio.to_thread,
+    чтобы не блокировать event loop. Статусы: pending | waiting_for_capture
+    | succeeded | canceled.
+    """
+    payment = YkPayment.find_one(yk_id)
+    return payment.status
