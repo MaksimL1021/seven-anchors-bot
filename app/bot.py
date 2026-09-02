@@ -1,6 +1,7 @@
 """Бот: deep-link источники + воронка сообщений №1–№3, обработка оплаты."""
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from aiogram import Bot, Dispatcher, F
@@ -88,7 +89,12 @@ async def on_pay(callback: CallbackQuery) -> None:
 
     return_url = settings.webapp_url  # после оплаты вернём в Mini App
     try:
-        result = create_payment(
+        # SDK ЮKassa синхронный (requests + внутренние ретраи). Вызываем его в
+        # отдельном потоке, иначе при медленном/троттлящем API он блокирует весь
+        # event loop — вместе с ним замирают HTTP-сервер (вебхук) и Telegram-
+        # polling, и бот выглядит «упавшим». to_thread оставляет loop живым.
+        result = await asyncio.to_thread(
+            create_payment,
             telegram_id=user_id,
             internal_payment_id=row_id,
             return_url=return_url,
