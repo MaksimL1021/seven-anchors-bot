@@ -47,7 +47,7 @@ class Settings(BaseSettings):
 
     # Бизнес-параметры
     price_rub: int = Field(default=600, alias="PRICE_RUB")
-    product_title: str = Field(default="7 телесных якорей", alias="PRODUCT_TITLE")
+    product_title: str = Field(default="Стоп-тревога", alias="PRODUCT_TITLE")
     unlock_interval_hours: int = Field(default=12, alias="UNLOCK_INTERVAL_HOURS")
     # Тест-режим: если > 0, интервал считается в минутах (перебивает часы).
     unlock_interval_minutes: float = Field(default=0, alias="UNLOCK_INTERVAL_MINUTES")

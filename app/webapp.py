@@ -27,7 +27,7 @@ AUDIO_DIR = os.path.join(BASE_DIR, "audio")
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="7 телесных якорей — API")
+    app = FastAPI(title="Стоп-тревога — API")
 
     @app.get("/health")
     async def health() -> dict:
