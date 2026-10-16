@@ -11,10 +11,18 @@ from app import texts
 from app.config import settings
 
 
-def kb_start() -> InlineKeyboardMarkup:
-    # Сообщение №1 -> «Начать 🤍»
+def kb_main_menu() -> InlineKeyboardMarkup:
+    """Главное меню под Сообщением №1 (и по команде /menu).
+
+    Медитации — единственная кнопка с callback: она открывает воронку
+    (Сообщение №2). Остальные две ведут наружу по ссылкам из .env.
+    """
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=texts.BTN_START, callback_data="start_funnel")]]
+        inline_keyboard=[
+            [InlineKeyboardButton(text=texts.BTN_MENU_CONSULT, url=settings.link_consult)],
+            [InlineKeyboardButton(text=texts.BTN_MENU_MEDITATIONS, callback_data="start_funnel")],
+            [InlineKeyboardButton(text=texts.BTN_MENU_CHANNELS, url=settings.link_channels)],
+        ]
     )
 
 

@@ -8,7 +8,7 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
-from aiogram.filters import CommandObject, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import CallbackQuery, Message
 
 from app import keyboards, texts
@@ -50,13 +50,20 @@ async def on_start(message: Message, command: CommandObject) -> None:
         await message.answer(texts.MSG_6_PAID, reply_markup=keyboards.kb_open_practices())
         return
 
-    # Сообщение №1 — Приветствие.
-    await message.answer(texts.MSG_1_WELCOME, reply_markup=keyboards.kb_start())
+    # Сообщение №1 — Приветствие + главное меню.
+    await message.answer(texts.MSG_1_WELCOME, reply_markup=keyboards.kb_main_menu())
+
+
+@dp.message(Command("menu"))
+async def on_menu(message: Message) -> None:
+    """Меню доступно в любой момент, а не только на первом /start."""
+    await get_or_create_user(message.from_user.id)
+    await message.answer(texts.MSG_MENU, reply_markup=keyboards.kb_main_menu())
 
 
 @dp.callback_query(F.data == "start_funnel")
 async def on_start_funnel(callback: CallbackQuery) -> None:
-    # Сообщение №2 — Презентация продукта.
+    # Кнопка «Блок медитаций» в меню -> Сообщение №2, Презентация продукта.
     await callback.message.answer(
         texts.MSG_2_PRESENTATION, reply_markup=keyboards.kb_take_7()
     )

@@ -60,6 +60,14 @@ class Settings(BaseSettings):
     # Внешние ссылки
     link_talk: str = Field(default="https://t.me/", alias="LINK_TALK")
     link_demo: str = Field(default="https://t.me/", alias="LINK_DEMO")
+    # Кнопки главного меню (Сообщение №1).
+    link_consult: str = Field(
+        default="https://forms.yandex.ru/u/6a82364c902902dd90d5cfb8",
+        alias="LINK_CONSULT",
+    )
+    link_channels: str = Field(
+        default="https://irinayakut.taplink.ws", alias="LINK_CHANNELS"
+    )
 
     @property
     def webhook_path(self) -> str:
