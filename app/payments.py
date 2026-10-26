@@ -82,7 +82,7 @@ def configure() -> None:
     _patch_session(settings.yookassa_proxy_url or None)
 
 
-def _receipt(customer_email: str) -> dict:
+def _receipt(customer_email: str, amount_rub: int, description: str) -> dict:
     """Данные чека. Для самозанятого (НПД).
 
     TODO(client)/уточнить у ЮKassa:
@@ -95,9 +95,9 @@ def _receipt(customer_email: str) -> dict:
         "customer": {"email": customer_email},
         "items": [
             {
-                "description": settings.product_title,
+                "description": description,
                 "quantity": "1.00",
-                "amount": {"value": f"{settings.price_rub}.00", "currency": "RUB"},
+                "amount": {"value": f"{amount_rub}.00", "currency": "RUB"},
                 "vat_code": 1,
                 "payment_subject": "service",
                 "payment_mode": "full_payment",
@@ -111,8 +111,14 @@ def create_payment(
     internal_payment_id: int,
     return_url: str,
     customer_email: str | None = None,
+    amount_rub: int | None = None,
+    description: str | None = None,
 ) -> dict:
     """Создаёт платёж в ЮKassa. Возвращает {id, status, confirmation_url}.
+
+    amount_rub/description не заданы — берём параметры основного продукта
+    (7 практик). Интенсив «Мне можно» передаёт свою цену и своё название,
+    они же уходят в чек.
 
     Транзиентные сетевые сбои (таймаут/обрыв на мосте) повторяем до
     _CREATE_MAX_ATTEMPTS раз с одним idempotence-ключом — ЮKassa дедуплицирует,
@@ -120,13 +126,15 @@ def create_payment(
     повторяем.
     """
     email = customer_email or settings.yookassa_receipt_fallback_email
+    amount = amount_rub if amount_rub is not None else settings.price_rub
+    title = description or settings.product_title
     idempotence_key = str(uuid.uuid4())
     payload = {
-        "amount": {"value": f"{settings.price_rub}.00", "currency": "RUB"},
+        "amount": {"value": f"{amount}.00", "currency": "RUB"},
         "capture": True,  # одностадийная оплата (списание сразу)
         "confirmation": {"type": "redirect", "return_url": return_url},
-        "description": settings.product_title,
-        "receipt": _receipt(email),
+        "description": title,
+        "receipt": _receipt(email, amount, title),
         "metadata": {
             "telegram_id": str(telegram_id),
             "internal_payment_id": str(internal_payment_id),

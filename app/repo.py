@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.db import session_scope
-from app.models import Payment, ReminderState, User
+from app.models import IntensiveRegistration, Payment, ReminderState, User
 from app.unlock import next_unlock_at
 
 
@@ -52,9 +52,11 @@ async def mark_payment_screen_shown(telegram_id: int) -> datetime:
     return now
 
 
-async def create_payment_row(telegram_id: int, amount: int) -> int:
+async def create_payment_row(
+    telegram_id: int, amount: int, product: str = "practices"
+) -> int:
     async with session_scope() as s:
-        p = Payment(user_id=telegram_id, amount=amount, status="created")
+        p = Payment(user_id=telegram_id, amount=amount, status="created", product=product)
         s.add(p)
         await s.flush()
         return p.id
@@ -131,3 +133,77 @@ async def mark_paid(telegram_id: int, yk_id: str) -> tuple[User, bool] | None:
         if rs:
             rs.canceled = True
         return user, newly_paid
+
+
+# --------------------- Интенсив «Мне можно» ---------------------
+
+async def get_or_create_registration(telegram_id: int) -> IntensiveRegistration:
+    """Анкета интенсива. Создаётся в момент нажатия «Записаться»."""
+    try:
+        async with session_scope() as s:
+            reg = await s.get(IntensiveRegistration, telegram_id)
+            if reg is None:
+                reg = IntensiveRegistration(telegram_id=telegram_id, status="started")
+                s.add(reg)
+                await s.flush()
+            return reg
+    except IntegrityError:
+        async with session_scope() as s:
+            return await s.get(IntensiveRegistration, telegram_id)
+
+
+async def get_registration(telegram_id: int) -> IntensiveRegistration | None:
+    async with session_scope() as s:
+        return await s.get(IntensiveRegistration, telegram_id)
+
+
+async def update_registration(telegram_id: int, **fields) -> IntensiveRegistration | None:
+    """Точечное обновление анкеты. Статус 'paid' не понижаем."""
+    async with session_scope() as s:
+        reg = await s.get(IntensiveRegistration, telegram_id)
+        if reg is None:
+            return None
+        new_status = fields.get("status")
+        if new_status and reg.status == "paid" and new_status != "refunded":
+            fields.pop("status")
+        for key, value in fields.items():
+            setattr(reg, key, value)
+        return reg
+
+
+async def mark_intensive_paid(
+    telegram_id: int, yk_id: str
+) -> tuple[IntensiveRegistration, bool] | None:
+    """Идемпотентно помечает оплату интенсива.
+
+    Второй элемент — True только при ПЕРВОМ подтверждении: по нему решаем,
+    слать ли Сообщение №7 и уведомление администратору (вебхук и фоновый
+    опрос могут сработать оба).
+    """
+    async with session_scope() as s:
+        reg = await s.get(IntensiveRegistration, telegram_id)
+        if reg is None:
+            return None
+        if reg.status == "paid":
+            return reg, False
+        reg.status = "paid"
+        reg.paid_at = datetime.now(timezone.utc)
+        reg.yookassa_payment_id = yk_id
+        return reg, True
+
+
+async def get_payment_by_yookassa_id(yk_id: str) -> Payment | None:
+    async with session_scope() as s:
+        result = await s.execute(
+            select(Payment).where(Payment.yookassa_payment_id == yk_id)
+        )
+        return result.scalar_one_or_none()
+
+
+async def list_registrations() -> list[IntensiveRegistration]:
+    """Все анкеты интенсива — для выгрузки администратору (п.10 ТЗ)."""
+    async with session_scope() as s:
+        result = await s.execute(
+            select(IntensiveRegistration).order_by(IntensiveRegistration.registered_at)
+        )
+        return list(result.scalars().all())

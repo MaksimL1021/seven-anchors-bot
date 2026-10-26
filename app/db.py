@@ -35,12 +35,35 @@ engine = create_async_engine(settings.database_url, echo=False, future=True)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
+def _add_missing_columns(conn) -> None:  # noqa: ANN001
+    """Доводит существующие таблицы до текущей схемы.
+
+    create_all создаёт недостающие ТАБЛИЦЫ, но не добавляет колонки в уже
+    существующие. Боевая БД живёт с данными, пересоздавать её нельзя, а
+    полноценный Alembic для одной-двух колонок избыточен. Поэтому сверяемся
+    с реальной схемой и добиваем недостающее через ALTER TABLE.
+    """
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(conn)
+    existing = {t: {c["name"] for c in inspector.get_columns(t)} for t in inspector.get_table_names()}
+
+    # payments.product — появился вместе с интенсивом «Мне можно».
+    if "payments" in existing and "product" not in existing["payments"]:
+        conn.execute(
+            text("ALTER TABLE payments ADD COLUMN product VARCHAR(32) DEFAULT 'practices'")
+        )
+        # Всё, что было оплачено до интенсива, — это практики.
+        conn.execute(text("UPDATE payments SET product = 'practices' WHERE product IS NULL"))
+
+
 async def init_db() -> None:
     # Импортируем модели, чтобы они зарегистрировались в metadata.
     from app import models  # noqa: F401
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_add_missing_columns)
 
 
 @asynccontextmanager

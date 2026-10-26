@@ -8,7 +8,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.access import grant_access
+from app.access import handle_successful_payment, mark_intensive_payment_failed
 from app.auth import InitDataError, user_id_from_init_data
 from app.config import settings
 from app.practices import (
@@ -58,7 +58,10 @@ def create_app() -> FastAPI:
         log.info("YooKassa webhook: event=%s status=%s payment=%s", event, status, payment_id)
 
         if event == "payment.succeeded" and status == "succeeded" and telegram_id and payment_id:
-            await grant_access(int(telegram_id), payment_id)
+            await handle_successful_payment(int(telegram_id), payment_id)
+        elif event == "payment.canceled" and telegram_id:
+            # Для интенсива отменённый платёж — это Сообщение №8 с повтором.
+            await mark_intensive_payment_failed(int(telegram_id))
 
         # ЮKassa ждёт 200, иначе будет ретраить.
         return JSONResponse({"ok": True})

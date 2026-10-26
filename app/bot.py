@@ -9,9 +9,10 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
 from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
-from app import keyboards, texts
+from app import intensive, keyboards, texts
 from app.access import grant_access
 from app.config import settings
 from app.payments import create_payment
@@ -38,7 +39,10 @@ def _parse_source(command: CommandObject) -> str:
 
 
 @dp.message(CommandStart())
-async def on_start(message: Message, command: CommandObject) -> None:
+async def on_start(message: Message, command: CommandObject, state: FSMContext) -> None:
+    # /start прерывает незаконченную анкету интенсива — иначе следующее
+    # сообщение пользователя уйдёт в ввод имени.
+    await state.clear()
     source = _parse_source(command)
     # source фиксируется при первом /start (repo не перетирает существующий).
     user = await get_or_create_user(message.from_user.id, source=source)
@@ -55,8 +59,9 @@ async def on_start(message: Message, command: CommandObject) -> None:
 
 
 @dp.message(Command("menu"))
-async def on_menu(message: Message) -> None:
+async def on_menu(message: Message, state: FSMContext) -> None:
     """Меню доступно в любой момент, а не только на первом /start."""
+    await state.clear()
     await get_or_create_user(message.from_user.id)
     await message.answer(texts.MSG_MENU, reply_markup=keyboards.kb_main_menu())
 
@@ -137,4 +142,7 @@ def build_bot() -> Bot:
 
 
 def build_dispatcher() -> Dispatcher:
+    # Роутер интенсива подключаем один раз, на старте.
+    if intensive.router not in dp.sub_routers:
+        dp.include_router(intensive.router)
     return dp

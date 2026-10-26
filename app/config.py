@@ -68,6 +68,23 @@ class Settings(BaseSettings):
     link_channels: str = Field(
         default="https://irinayakut.taplink.ws", alias="LINK_CHANNELS"
     )
+    # Интенсив: условия участия и политика ПД (показываются перед согласием).
+    # Пусто — кнопка-ссылка просто не выводится.
+    link_terms: str = Field(default="", alias="LINK_TERMS")
+    link_privacy: str = Field(default="", alias="LINK_PRIVACY")
+
+    # --- Интенсив «Мне можно» ---
+    intensive_price_rub: int = Field(default=1999, alias="INTENSIVE_PRICE_RUB")
+    intensive_title: str = Field(
+        default="Интенсив «Мне можно»", alias="INTENSIVE_TITLE"
+    )
+    # Напоминание зарегистрировавшимся, но не оплатившим (п.9 ТЗ).
+    intensive_reminder_after_hours: int = Field(
+        default=24, alias="INTENSIVE_REMINDER_AFTER_HOURS"
+    )
+    # Куда слать уведомление о новой оплате и кому разрешён /export.
+    # Пусто — уведомления не шлём (в лог пишем предупреждение).
+    admin_chat_id: str = Field(default="", alias="ADMIN_CHAT_ID")
 
     @property
     def webhook_path(self) -> str:
@@ -76,6 +93,18 @@ class Settings(BaseSettings):
     @property
     def price_kopecks(self) -> int:
         return self.price_rub * 100
+
+    @property
+    def admin_ids(self) -> list[int]:
+        """ADMIN_CHAT_ID может содержать несколько id через запятую."""
+        out: list[int] = []
+        for chunk in self.admin_chat_id.replace(" ", "").split(","):
+            if chunk:
+                try:
+                    out.append(int(chunk))
+                except ValueError:
+                    continue
+        return out
 
     @property
     def payments_are_stubbed(self) -> bool:

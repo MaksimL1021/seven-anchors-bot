@@ -58,6 +58,9 @@ class Payment(Base):
         BigInteger, ForeignKey("users.telegram_id", ondelete="CASCADE")
     )
     amount: Mapped[int] = mapped_column(Integer)  # в рублях
+    # Какой продукт оплачивают: practices (7 практик) | intensive («Мне можно»).
+    # Нужно, чтобы вебхук/поллер знали, какую ветку выдачи запускать.
+    product: Mapped[str] = mapped_column(String(32), default="practices")
     # created | pending | waiting_for_capture | succeeded | canceled
     status: Mapped[str] = mapped_column(String(32), default="created")
     yookassa_payment_id: Mapped[str | None] = mapped_column(
@@ -90,3 +93,54 @@ class ReminderState(Base):
     canceled: Mapped[bool] = mapped_column(Boolean, default=False)
 
     user: Mapped["User"] = relationship(back_populates="reminder_state")
+
+
+# --- Интенсив «Мне можно» ---
+
+# Статусы регистрации (п.10 ТЗ). Значение в БД -> подпись для выгрузки.
+INTENSIVE_STATUSES = {
+    "started": "Начал регистрацию",
+    "registered": "Зарегистрирован",
+    "awaiting_payment": "Ожидает оплату",
+    "paid": "Оплатил",
+    "payment_failed": "Оплата не завершена",
+    "refunded": "Возврат",
+}
+
+
+class IntensiveRegistration(Base):
+    """Анкета участника интенсива.
+
+    Отдельная сущность, а не поля в User: у интенсива своя воронка, свой
+    чек и свой статус, и он не должен пересекаться с доступом к практикам.
+    """
+
+    __tablename__ = "intensive_registrations"
+
+    telegram_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.telegram_id", ondelete="CASCADE"), primary_key=True
+    )
+    name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Ник на момент регистрации; может смениться, поэтому опорой служит telegram_id.
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    registered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+    status: Mapped[str] = mapped_column(String(32), default="started")
+
+    amount: Mapped[int] = mapped_column(Integer, default=1999)
+    paid_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    yookassa_payment_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, index=True
+    )
+
+    # Факт и время согласия с условиями участия и обработкой ПД (п.10.9 ТЗ).
+    consent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    # Напоминание через 24 ч для зарегистрировавшихся, но не оплативших (п.9).
+    reminder_sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    reminder_opted_out: Mapped[bool] = mapped_column(Boolean, default=False)

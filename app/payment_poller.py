@@ -13,9 +13,8 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from app.access import grant_access
 from app.payments import get_payment_status
-from app.repo import get_user
+from app.repo import get_registration, get_user
 
 log = logging.getLogger(__name__)
 
@@ -26,20 +25,31 @@ POLL_MAX_ATTEMPTS = 90  # ~15 минут — столько живёт confirmat
 _tasks: set[asyncio.Task] = set()
 
 
-def start_payment_poll(yk_id: str, telegram_id: int) -> None:
+def start_payment_poll(yk_id: str, telegram_id: int, product: str = "practices") -> None:
     """Запускает фоновый опрос платежа (без ожидания)."""
-    task = asyncio.create_task(_poll(yk_id, telegram_id))
+    task = asyncio.create_task(_poll(yk_id, telegram_id, product))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
 
 
-async def _poll(yk_id: str, telegram_id: int) -> None:
+async def _already_paid(telegram_id: int, product: str) -> bool:
+    """Оплата могла подтвердиться вебхуком — тогда опрос не нужен."""
+    if product == "intensive":
+        reg = await get_registration(telegram_id)
+        return reg is not None and reg.status == "paid"
+    user = await get_user(telegram_id)
+    return user is not None and user.paid
+
+
+async def _poll(yk_id: str, telegram_id: int, product: str = "practices") -> None:
+    # Импорт внутри функции: app.access тянет keyboards/scheduler, а те —
+    # обратно поллер. Ленивый импорт разрывает цикл на уровне модулей.
+    from app.access import handle_successful_payment, mark_intensive_payment_failed
+
     for _ in range(POLL_MAX_ATTEMPTS):
         await asyncio.sleep(POLL_INTERVAL_SEC)
 
-        # Уже оплачено (напр. вебхук успел раньше) — опрос больше не нужен.
-        user = await get_user(telegram_id)
-        if user is not None and user.paid:
+        if await _already_paid(telegram_id, product):
             return
 
         try:
@@ -50,10 +60,12 @@ async def _poll(yk_id: str, telegram_id: int) -> None:
 
         if status == "succeeded":
             log.info("poll: платёж %s succeeded — выдаём доступ %s", yk_id, telegram_id)
-            await grant_access(telegram_id, yk_id)
+            await handle_successful_payment(telegram_id, yk_id)
             return
         if status == "canceled":
             log.info("poll: платёж %s canceled — прекращаем опрос", yk_id)
+            if product == "intensive":
+                await mark_intensive_payment_failed(telegram_id)
             return
 
     log.info("poll: таймаут опроса платежа %s (доступ не выдан)", yk_id)
