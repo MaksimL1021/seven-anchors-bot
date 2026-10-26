@@ -8,7 +8,11 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.access import handle_successful_payment, mark_intensive_payment_failed
+from app.access import (
+    handle_refund,
+    handle_successful_payment,
+    mark_intensive_payment_failed,
+)
 from app.auth import InitDataError, user_id_from_init_data
 from app.config import settings
 from app.practices import (
@@ -62,6 +66,11 @@ def create_app() -> FastAPI:
         elif event == "payment.canceled" and telegram_id:
             # Для интенсива отменённый платёж — это Сообщение №8 с повтором.
             await mark_intensive_payment_failed(int(telegram_id))
+        elif event == "refund.succeeded":
+            # У возврата свой объект: ссылка на исходный платёж в payment_id.
+            refunded_payment_id = obj.get("payment_id")
+            if refunded_payment_id:
+                await handle_refund(refunded_payment_id)
 
         # ЮKassa ждёт 200, иначе будет ретраить.
         return JSONResponse({"ok": True})

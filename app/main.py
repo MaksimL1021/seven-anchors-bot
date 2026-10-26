@@ -10,6 +10,7 @@ from app.bot import build_bot, build_dispatcher
 from app.config import settings
 from app.db import init_db
 from app.payments import configure as configure_yookassa
+from app.reconcile import schedule_reconciliation
 from app.runtime import scheduler, set_bot
 from app.webapp import create_app
 
@@ -30,6 +31,9 @@ async def main() -> None:
 
     scheduler.start()
     log.info("Scheduler started")
+
+    # Страховка на случай ненастроенного вебхука ЮKassa (см. app/reconcile.py).
+    schedule_reconciliation()
 
     web_app = create_app()
     config = uvicorn.Config(

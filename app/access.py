@@ -10,6 +10,7 @@ from app import keyboards, texts
 from app.config import settings
 from app.repo import (
     get_payment_by_yookassa_id,
+    mark_intensive_refunded,
     get_registration,
     mark_intensive_paid,
     mark_paid,
@@ -133,3 +134,30 @@ async def notify_admin_paid(reg) -> None:  # noqa: ANN001
             await bot.send_message(admin_id, text)
         except TelegramAPIError:
             log.exception("Не удалось уведомить администратора %s", admin_id)
+
+
+async def handle_refund(yookassa_payment_id: str) -> None:
+    """Возврат платежа за интенсив (статус «Возврат», п.10 ТЗ).
+
+    Место участника освобождается, администратор получает уведомление.
+    Сообщение участнику не шлём: возврат инициирует человек, и формулировку
+    лучше оставить живому разговору, а не авто-тексту.
+    """
+    telegram_id = await mark_intensive_refunded(yookassa_payment_id)
+    if telegram_id is None:
+        log.info("handle_refund: анкета по платежу %s не найдена", yookassa_payment_id)
+        return
+
+    log.info("handle_refund: возврат по платежу %s, участник %s", yookassa_payment_id, telegram_id)
+    bot = get_bot()
+    for admin_id in settings.admin_ids:
+        try:
+            await bot.send_message(
+                admin_id,
+                "Возврат по интенсиву «Мне можно»\n\n"
+                f"Telegram ID: {telegram_id}\n"
+                f"Платёж: {yookassa_payment_id}\n"
+                "Статус: ↩️ Возврат",
+            )
+        except TelegramAPIError:
+            log.exception("Не удалось уведомить администратора %s о возврате", admin_id)

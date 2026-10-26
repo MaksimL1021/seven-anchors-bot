@@ -66,6 +66,12 @@ async def on_menu(message: Message, state: FSMContext) -> None:
     await message.answer(texts.MSG_MENU, reply_markup=keyboards.kb_main_menu())
 
 
+@dp.message(Command("id"))
+async def on_id(message: Message) -> None:
+    """Подсказывает Telegram ID — нужен, чтобы прописать ADMIN_CHAT_ID."""
+    await message.answer(f"Ваш Telegram ID: <code>{message.from_user.id}</code>")
+
+
 @dp.callback_query(F.data == "start_funnel")
 async def on_start_funnel(callback: CallbackQuery) -> None:
     # Кнопка «Блок медитаций» в меню -> Сообщение №2, Презентация продукта.

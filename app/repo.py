@@ -1,7 +1,7 @@
 """Операции с БД поверх session_scope()."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -207,3 +207,50 @@ async def list_registrations() -> list[IntensiveRegistration]:
             select(IntensiveRegistration).order_by(IntensiveRegistration.registered_at)
         )
         return list(result.scalars().all())
+
+
+async def list_pending_intensive_payments(max_age_days: int = 7) -> list[Payment]:
+    """Незавершённые платежи за интенсив — для сверки с ЮKassa.
+
+    Вебхук у клиента может быть не настроен, а разовый опрос после создания
+    платежа живёт ~15 минут. Этот список — вход для периодической сверки,
+    чтобы подтверждение дошло, даже если человек оплатил через час.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    async with session_scope() as s:
+        result = await s.execute(
+            select(Payment)
+            .where(
+                Payment.product == "intensive",
+                Payment.status.in_(("created", "pending", "waiting_for_capture")),
+                Payment.yookassa_payment_id.is_not(None),
+                Payment.created_at >= cutoff,
+            )
+            .order_by(Payment.created_at)
+        )
+        return list(result.scalars().all())
+
+
+async def update_payment_status(yk_id: str, status: str) -> None:
+    async with session_scope() as s:
+        result = await s.execute(
+            select(Payment).where(Payment.yookassa_payment_id == yk_id)
+        )
+        p = result.scalar_one_or_none()
+        if p:
+            p.status = status
+
+
+async def mark_intensive_refunded(yk_id: str) -> int | None:
+    """Возврат (п.10 ТЗ). Возвращает telegram_id участника, если нашли."""
+    async with session_scope() as s:
+        result = await s.execute(
+            select(IntensiveRegistration).where(
+                IntensiveRegistration.yookassa_payment_id == yk_id
+            )
+        )
+        reg = result.scalar_one_or_none()
+        if reg is None:
+            return None
+        reg.status = "refunded"
+        return reg.telegram_id
