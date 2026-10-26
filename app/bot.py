@@ -12,7 +12,7 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
-from app import intensive, keyboards, texts
+from app import intensive, intensive_texts as it, keyboards, texts
 from app.access import grant_access
 from app.config import settings
 from app.payments import create_payment
@@ -32,9 +32,17 @@ dp = Dispatcher()
 # Разрешённые метки источников из ТЗ.
 KNOWN_SOURCES = {"source_vk", "source_tg", "source_inst", "source_tiktok", "source_dzen"}
 
+# Пэйлоад deep-link, открывающего сразу ветку интенсива:
+# https://t.me/<bot>?start=intensive
+INTENSIVE_PAYLOAD = "intensive"
+
 
 def _parse_source(command: CommandObject) -> str:
     arg = (command.args or "").strip()
+    # Переходы по ссылке на интенсив помечаем отдельно — иначе весь трафик
+    # сливается в «direct» и непонятно, что сработало.
+    if arg == INTENSIVE_PAYLOAD:
+        return "link_intensive"
     return arg if arg in KNOWN_SOURCES else "direct"
 
 
@@ -47,6 +55,15 @@ async def on_start(message: Message, command: CommandObject, state: FSMContext) 
     # source фиксируется при первом /start (repo не перетирает существующий).
     user = await get_or_create_user(message.from_user.id, source=source)
     log.info("start: user=%s source=%s paid=%s", message.from_user.id, source, user.paid)
+
+    # Прямая ссылка на интенсив ведёт в его ветку, минуя главное меню.
+    # Проверяем ДО ветки оплативших: купивший практики, кликнув по ссылке на
+    # интенсив, должен попасть на интенсив, а не на экран своих практик.
+    if (command.args or "").strip() == INTENSIVE_PAYLOAD:
+        await message.answer(
+            it.MSG_1_INTRO, reply_markup=keyboards.kb_intensive_intro()
+        )
+        return
 
     # Уже оплатившим — сразу вход в практики (а не воронка заново). Так человек
     # может вернуться в Mini App в любой момент, даже если закрыл старый чат.
